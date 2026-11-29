@@ -2,6 +2,15 @@
 
 Ansible ставит Docker на Ubuntu, обновляет четыре уже существующих compose-проекта через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` по адресу `195.225.110.62`.
 
+На сервере Ubuntu 26.04 и Python 3.14. Ansible из apt (2.10) на этом Python падает при сборе фактов. В проекте `ansible-core` 2.21 ставится через uv:
+
+```bash
+uv sync
+uv run ansible --version
+```
+
+В выводе должно быть `core 2.21`, не `2.10`. Дальше все команды Ansible запускаются так же, через `uv run`.
+
 Каталоги на сервере уже должны быть клонами с `origin`:
 
 | Каталог | Репозиторий |
@@ -42,19 +51,19 @@ Ansible ставит Docker на Ubuntu, обновляет четыре уже 
 4. Зашифруйте vault до деплоя. После этого плейбуки запускаются с `--ask-vault-pass`.
 
    ```bash
-   ansible-vault encrypt group_vars/all/vault.yml
+   uv run ansible-vault encrypt group_vars/all/vault.yml
    ```
 
 ## Деплой
 
 ```bash
-ansible-playbook playbooks/deploy.yml --ask-vault-pass
+uv run ansible-playbook playbooks/deploy.yml --ask-vault-pass
 ```
 
 Плейбук можно запускать повторно. Без дополнительной переменной каждый каталог переключается на верхушку своего `origin`. Нужный коммит, тег или ветка:
 
 ```bash
-ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<sha|ветка|тег>
+uv run ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<sha|ветка|тег>
 ```
 
 На сервере снаружи остаются порты 22, 80 и 443. После запуска плейбук проверяет сети, состояние контейнеров, что Postgres, Redis, API и MinIO не слушают публичный адрес, HTTPS обоих сайтов и что сертификат не самоподписанный. `https://project.devlinks.ru/api/v1/user/me` без токена должен ответить 401.
@@ -62,7 +71,7 @@ ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<sha|в�
 ## Остановка
 
 ```bash
-ansible-playbook playbooks/stop.yml --ask-vault-pass
+uv run ansible-playbook playbooks/stop.yml --ask-vault-pass
 ```
 
 Останавливаются `demo_react`, `demo_fast_api`, `demo_monitoring`, `demo_infrastructure`. Сети и volume остаются.
