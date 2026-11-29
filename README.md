@@ -38,7 +38,7 @@ uv run ansible --version
 
    Пока записи смотрят в другое место, деплой не запускайте: Caddy не выпустит сертификат. Плейбук сравнивает их сам и останавливается до изменений на сервере.
 
-3. Секреты лежат в `group_vars/all/vault.yml`. Файл в `.gitignore`. Если его ещё нет:
+3. Секреты лежат в `inventory/group_vars/all/vault.yml`. Файл в `.gitignore`. Если его ещё нет:
 
    ```bash
    scripts/init-vault.sh
@@ -51,7 +51,7 @@ uv run ansible --version
 4. Зашифруйте vault до деплоя. После этого плейбуки запускаются с `--ask-vault-pass`.
 
    ```bash
-   uv run ansible-vault encrypt group_vars/all/vault.yml
+   uv run ansible-vault encrypt inventory/group_vars/all/vault.yml
    ```
 
 ## Деплой

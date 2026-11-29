@@ -2,8 +2,8 @@
 # Устанавливает базовые пакеты, Docker Engine и Compose v2 plugin на Ubuntu.
 - name: Require Ubuntu
   ansible.builtin.fail:
-    msg: "This playbook installs Docker on Ubuntu. This host is {{ ansible_distribution }} {{ ansible_distribution_version }}."
-  when: ansible_distribution != "Ubuntu"
+    msg: "This playbook installs Docker on Ubuntu. This host is {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}."
+  when: ansible_facts['distribution'] != "Ubuntu"
 
 # Устанавливает базовые пакеты.
 - name: Install base packages
