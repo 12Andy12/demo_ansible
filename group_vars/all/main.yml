@@ -4,8 +4,8 @@
 project_site: project.devlinks.ru
 monitor_site: monitor.devlinks.ru
 
-# Метка хоста в метриках. laptop — это ноутбук, на VPS должно быть carly.
-monitoring_host: carly
+# Метка host в метриках и логах. На ноутбуке стоит laptop.
+monitoring_host: "195.255.110.62"
 
 # Пароль Grafana записывается в volume при первом старте. Смена
 # vault_grafana_admin_password потом обновляет только .env, уже созданный
@@ -14,9 +14,9 @@ monitoring_host: carly
 # Коммит, тег или ветка на origin. Пусто — верхушка origin (origin/HEAD) после fetch.
 demo_revision: ""
 
-# Публичный IPv4 carly. A-записи project.devlinks.ru и monitor.devlinks.ru
+# Публичный IPv4 сервера. A-записи project.devlinks.ru и monitor.devlinks.ru
 # должны указывать сюда. Wildcard *.devlinks.ru нет.
-carly_public_ipv4: "195.255.110.62"
+public_ipv4: "195.255.110.62"
 
 docker_cli: /usr/bin/docker
 
