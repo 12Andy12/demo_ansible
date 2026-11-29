@@ -1,0 +1,20 @@
+---
+# Устанавливает ufw.
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+# Разрешает только SSH, HTTP и HTTPS через ufw.
+- name: Allow only SSH, HTTP, and HTTPS through ufw
+  ansible.builtin.script: ufw_lockdown.py
+  register: ufw_apply
+  changed_when: "'STATUS=updated' in ufw_apply.stdout"
+
+# ufw reload сбрасывает правила Docker. Поднять демон заново, compose up
+# дальше снова запустит проекты. Если правила уже совпадали, рестарта нет.
+- name: Restart Docker after a firewall change
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted
+  when: "'STATUS=updated' in (ufw_apply.stdout | default(''))"

@@ -1,0 +1,4 @@
+group_vars/all/vault.yml
+.vault_pass
+*.retry
+.ansible/

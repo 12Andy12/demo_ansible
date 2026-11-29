@@ -1,0 +1,34 @@
+---
+# Проверяет, что compose файл проекта корректен.
+- name: Validate {{ project.name }} compose file
+  ansible.builtin.shell: |
+    set -eu
+    unset COMPOSE_PROJECT_NAME
+    cd "$DEST"
+    exec "$DOCKER" compose config -q
+  args:
+    executable: /bin/bash
+  environment:
+    DEST: "{{ project.dest }}"
+    DOCKER: "{{ docker_cli }}"
+  changed_when: false
+
+# Запускает docker compose из директории проекта. COMPOSE_PROJECT_NAME не установлен,
+# поэтому имя проекта остается именем директории. docker-compose.dev.yml не передается.
+- name: Start {{ project.name }}
+  ansible.builtin.shell: |
+    set -eu
+    unset COMPOSE_PROJECT_NAME
+    cd "$DEST"
+    if [ "$BUILD" = "yes" ]; then
+      exec "$DOCKER" compose up -d --build
+    fi
+    exec "$DOCKER" compose up -d
+  args:
+    executable: /bin/bash
+  environment:
+    DEST: "{{ project.dest }}"
+    DOCKER: "{{ docker_cli }}"
+    BUILD: "{{ 'yes' if (project.build | bool) else 'no' }}"
+  register: compose_up
+  changed_when: ((compose_up.stdout | default('')) + (compose_up.stderr | default(''))) is search('Started|Recreated| Created|Built')

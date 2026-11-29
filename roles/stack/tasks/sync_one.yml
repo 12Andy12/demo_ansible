@@ -1,0 +1,49 @@
+---
+# Проверяет, что директория проекта уже существует.
+- name: "{{ project.dest }} already exists"
+  ansible.builtin.stat:
+    path: "{{ project.dest }}"
+  register: dest_stat
+
+# Проверяет, что директория проекта уже существует и не является новой.
+- name: Do not create {{ project.dest }}
+  ansible.builtin.assert:
+    that:
+      - dest_stat.stat.isdir | default(false)
+    fail_msg: "{{ project.dest }} is not an existing directory. This playbook does not create project directories."
+
+# Проверяет, что git origin проекта существует.
+- name: Git origin of {{ project.name }}
+  ansible.builtin.command: git -c safe.directory={{ project.dest }} remote get-url origin
+  args:
+    chdir: "{{ project.dest }}"
+  register: project_origin
+  changed_when: false
+  failed_when: false
+
+# Проверяет, что директория проекта уже является clone с origin.
+- name: "{{ project.dest }} must already be a clone with origin"
+  ansible.builtin.assert:
+    that:
+      - project_origin.rc == 0
+      - project_origin.stdout | default('') | length > 0
+    fail_msg: >-
+      {{ project.dest }} has no git origin.
+      The code is updated with git fetch and checkout in the existing directory.
+
+# Синхронизирует код проекта с VPS.
+- name: Fetch and checkout {{ project.name }}
+  ansible.builtin.script: git_sync.sh
+  args:
+    chdir: "{{ project.dest }}"
+  environment:
+    DEST: "{{ project.dest }}"
+    DEMO_REVISION: "{{ (project.revision | default('')) or (demo_revision | default('')) }}"
+  register: git_sync
+  changed_when: "'STATUS=updated' in git_sync.stdout"
+
+# Удаляет docker-compose.dev.yml из проекта.
+- name: Remove docker-compose.dev.yml from {{ project.name }}
+  ansible.builtin.file:
+    path: "{{ project.dest }}/docker-compose.dev.yml"
+    state: absent

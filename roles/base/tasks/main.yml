@@ -1,0 +1,39 @@
+---
+# Устанавливает базовые пакеты, Docker Engine и Compose v2 plugin на Ubuntu.
+- name: Require Ubuntu
+  ansible.builtin.fail:
+    msg: "This playbook installs Docker on Ubuntu. This host is {{ ansible_distribution }} {{ ansible_distribution_version }}."
+  when: ansible_distribution != "Ubuntu"
+
+# Устанавливает базовые пакеты.
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - python3
+      - bash
+    state: present
+    update_cache: true
+
+# Устанавливает Docker Engine.
+- name: Install Docker Engine
+  ansible.builtin.import_tasks: docker_ubuntu.yml
+
+# Проверяет, установлен ли Docker Compose v2 plugin.
+- name: Docker Compose v2 plugin is installed
+  ansible.builtin.command: "{{ docker_cli }} compose version"
+  register: compose_version
+  changed_when: false
+  failed_when: compose_version.rc != 0 or 'Docker Compose version' not in compose_version.stdout
+
+# Включает и запускает Docker.
+- name: Enable Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+# Настраивает фаервол на сервере.
+- name: Configure the host firewall
+  ansible.builtin.import_tasks: firewall.yml

@@ -1,0 +1,24 @@
+---
+# Остановка в обратном порядке. Только docker compose stop:
+# down снимает сети edge и observability, пока к ним подключены другие проекты.
+# Volume не трогать (Postgres, Redis, MinIO, сертификаты Caddy, пароль Grafana).
+- name: Stop demo stack on carly
+  hosts: carly
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Stop {{ item.name }}
+      ansible.builtin.shell: |
+        set -eu
+        unset COMPOSE_PROJECT_NAME
+        cd "$DEST"
+        exec {{ docker_cli }} compose stop
+      args:
+        executable: /bin/bash
+      environment:
+        DEST: "{{ item.dest }}"
+      loop: "{{ demo_projects | reverse | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: compose_stop
+      changed_when: compose_stop.stdout is search('Stopped|Stopping')

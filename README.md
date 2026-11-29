@@ -1,0 +1,66 @@
+# Деплой на carly
+
+Ansible ставит Docker на Ubuntu, обновляет четыре уже существующих compose-проекта через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` к хосту `carly`.
+
+Каталоги на сервере уже должны быть клонами с `origin`:
+
+| Каталог | Репозиторий |
+|---|---|
+| `/root/demo_project/demo_infrastructure` | `git@github.com:12Andy12/demo_infrastructure.git` |
+| `/root/demo_project/demo_monitoring` | `git@github.com:12Andy12/demo_monitoring.git` |
+| `/root/demo_project/demo_fast_api` | `git@github.com:12Andy12/demo_fast_api.git` |
+| `/root/demo_project/demo_react` | `git@github.com:12Andy12/demo_react.git` |
+
+Порядок запуска: infrastructure, monitoring, API, фронт. Остановка идёт в обратную сторону и только командой `docker compose stop`. `docker compose down` не используется: он пытается удалить сети `edge` и `observability`. Volume не удаляются: там Postgres, Redis, MinIO, сертификаты Caddy и пароль Grafana.
+
+Сайты: <https://project.devlinks.ru> и <https://monitor.devlinks.ru>.
+
+## Перед первым запуском
+
+Команды ниже выполняются из корня этого репозитория.
+
+1. С ноутбука имя `carly` должно открывать SSH под root. Если не резолвится, в `inventory/hosts.yml` раскомментируйте `ansible_host` и укажите `195.255.110.62`.
+
+2. Проверьте DNS. Обе A-записи должны быть `195.255.110.62`. Wildcard-записи нет.
+
+   ```bash
+   dig +short A project.devlinks.ru monitor.devlinks.ru
+   ```
+
+   Пока записи смотрят в другое место, деплой не запускайте: Caddy не выпустит сертификат. Плейбук сравнивает их сам и останавливается до изменений на сервере.
+
+3. Секреты лежат в `group_vars/all/vault.yml`. Файл в `.gitignore`. Если его ещё нет:
+
+   ```bash
+   scripts/init-vault.sh
+   ```
+
+   Впишите настоящий `vault_coin_market_cap_api_key`. Остальные значения скрипт уже генерирует: пароли Postgres, Redis, MinIO, `SECRET_KEY` и пароль Grafana. Плейсхолдеры из `.env.example` (`strong_password`, `redis_strong_password`, `minio_strong_password`, `minio_user`, `change_me`) на сервер класть нельзя.
+
+   Посмотрите пароль Grafana и сохраните его. После первого старта он записывается в volume, и смена `vault_grafana_admin_password` уже созданный volume не обновляет.
+
+   ```bash
+   ansible-vault encrypt group_vars/all/vault.yml
+   ```
+
+## Деплой
+
+```bash
+ansible-playbook playbooks/deploy.yml --ask-vault-pass
+```
+
+Плейбук можно запускать повторно. Без дополнительной переменной каждый каталог переключается на верхушку своего `origin`. Нужный коммит, тег или ветка:
+
+```bash
+ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<sha|ветка|тег>
+```
+
+На сервере снаружи остаются порты 22, 80 и 443. После запуска плейбук проверяет сети, состояние контейнеров, что Postgres, Redis, API и MinIO не слушают публичный адрес, HTTPS обоих сайтов и что сертификат не самоподписанный. `https://project.devlinks.ru/api/v1/user/me` без токена должен ответить 401.
+
+## Остановка
+
+```bash
+ansible-playbook playbooks/stop.yml --ask-vault-pass
+```
+
+Останавливаются `demo_react`, `demo_fast_api`, `demo_monitoring`, `demo_infrastructure`. Сети и volume остаются.

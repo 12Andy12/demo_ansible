@@ -1,0 +1,30 @@
+---
+# Скопировать в group_vars/all/vault.yml (файл в .gitignore), подставить
+# значения и зашифровать:
+#
+#   scripts/init-vault.sh
+#   # вписать vault_coin_market_cap_api_key
+#   ansible-vault encrypt group_vars/all/vault.yml
+#
+# Либо сгенерировать вручную и вписать. Плейсхолдеры из .env.example
+# (strong_password, redis_strong_password, minio_strong_password, change_me)
+# на сервер не переносить.
+#
+#   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+#
+# SECRET_KEY — hex, не короче 64 символов, не из одного повторяющегося знака:
+#
+#   python3 -c "import secrets; print(secrets.token_hex(32))"
+#
+# vault_coin_market_cap_api_key не выдумывать. Значение кладёт человек.
+#
+# Пароль Grafana записывается в volume при первом старте. Смена
+# vault_grafana_admin_password уже созданный volume не обновляет.
+
+vault_postgres_password:
+vault_redis_password:
+vault_s3_access_key:
+vault_s3_secret_key:
+vault_secret_key:
+vault_grafana_admin_password:
+vault_coin_market_cap_api_key:

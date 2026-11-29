@@ -1,0 +1,57 @@
+---
+# Устанавливает Docker Engine и Compose v2 plugin на Ubuntu.
+- name: Map CPU architecture to Docker's apt architecture
+  ansible.builtin.set_fact:
+    docker_apt_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'armhf'}[ansible_architecture] }}"
+
+# Проверяет, установлен ли docker-ce.
+- name: Check whether docker-ce is already installed
+  ansible.builtin.command: dpkg-query -W -f '${Status}' docker-ce
+  register: docker_ce_pkg
+  changed_when: false
+  failed_when: false
+
+# Удаляет устаревшие пакеты Docker, если они есть.
+- name: Remove distro Docker packages before installing docker-ce
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose
+      - docker-doc
+      - podman-docker
+    state: absent
+  when: "'install ok installed' not in docker_ce_pkg.stdout"
+
+# Создает директорию для ключей Docker.
+- name: Docker apt keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+# Скачивает ключ Docker.
+- name: Docker apt signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+# Добавляет репозиторий Docker в список источников пакетов.
+- name: Docker apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    mode: "0644"
+    content: "deb [arch={{ docker_apt_arch }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable\n"
+  register: docker_apt_repo
+
+# Устанавливает Docker Engine и Compose v2 plugin.
+- name: Install Docker Engine and the Compose v2 plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: "{{ docker_apt_repo.changed or 'install ok installed' not in docker_ce_pkg.stdout }}"

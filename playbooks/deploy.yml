@@ -1,0 +1,16 @@
+---
+# Идемпотентный деплой. Повторный запуск не делает docker compose down и не удаляет volume.
+# Пока A-записи project.devlinks.ru и monitor.devlinks.ru не смотрят на 195.255.110.62, плейбук падает до изменений
+# каталогов и compose: иначе Caddy не выпустит сертификат.
+- name: Deploy demo stack on carly
+  hosts: carly
+  become: false
+  gather_facts: true
+  pre_tasks:
+    - name: Check that DNS already points at this host
+      ansible.builtin.import_role:
+        name: stack
+        tasks_from: dns.yml
+  roles:
+    - role: base
+    - role: stack

@@ -1,0 +1,79 @@
+---
+# Сайты без схемы и без порта. Пустой PROJECT_SITE или http:// включает
+# режим ноутбука (HTTP, без сертификата) — на сервере так нельзя.
+project_site: project.devlinks.ru
+monitor_site: monitor.devlinks.ru
+
+# Метка хоста в метриках. laptop — это ноутбук, на VPS должно быть carly.
+monitoring_host: carly
+
+# Пароль Grafana записывается в volume при первом старте. Смена
+# vault_grafana_admin_password потом обновляет только .env, уже созданный
+# volume Grafana пароль не меняет. Volume не удалять и обход не делать.
+
+# Коммит, тег или ветка на origin. Пусто — верхушка origin (origin/HEAD) после fetch.
+demo_revision: ""
+
+# Публичный IPv4 carly. A-записи project.devlinks.ru и monitor.devlinks.ru
+# должны указывать сюда. Wildcard *.devlinks.ru нет.
+carly_public_ipv4: "195.255.110.62"
+
+docker_cli: /usr/bin/docker
+
+# Имя каталога на сервере — имя compose-проекта. COMPOSE_PROJECT_NAME не задавать.
+# Код обновляется git fetch в уже существующем каталоге, у которого есть origin.
+demo_projects:
+  - name: demo_infrastructure
+    dest: /root/demo_project/demo_infrastructure
+    build: false
+    env_template: infrastructure.env.j2
+    services:
+      # В compose сервис обычно называется caddy. Если имя другое, но образ caddy,
+      # проверка всё равно примет его как край.
+      - service: caddy
+        state: running
+        image_contains: caddy
+        match: service_or_image
+  - name: demo_monitoring
+    dest: /root/demo_project/demo_monitoring
+    build: false
+    env_template: monitoring.env.j2
+    services:
+      - service: prometheus
+        state: running
+      - service: loki
+        state: running
+      - service: grafana
+        state: running
+  - name: demo_fast_api
+    dest: /root/demo_project/demo_fast_api
+    build: true
+    env_template: fast_api.env.j2
+    services:
+      - service: db
+        state: running
+        health: healthy
+      - service: redis
+        state: running
+        health: healthy
+      - service: minio
+        state: running
+        health: healthy
+      - service: migrations
+        state: exited
+        exit_code: 0
+      - service: minio-init
+        state: exited
+        exit_code: 0
+      - service: app
+        state: running
+      - service: gateway
+        state: running
+      - service: alloy
+        state: running
+  - name: demo_react
+    dest: /root/demo_project/demo_react
+    build: true
+    services:
+      - service: web
+        state: running

@@ -1,0 +1,24 @@
+---
+# Синхронизирует файлы проекта с VPS.
+- name: Update {{ project.name }}
+  ansible.builtin.include_tasks: sync_one.yml
+  loop: "{{ demo_projects }}"
+  loop_control:
+    loop_var: project
+    label: "{{ project.name }}"
+
+# Рендерит .env файлы для каждого проекта.
+- name: Render env files
+  ansible.builtin.import_tasks: env.yml
+
+# Запускает docker compose из директории проекта.
+- name: Start {{ project.name }}
+  ansible.builtin.include_tasks: compose_one.yml
+  loop: "{{ demo_projects }}"
+  loop_control:
+    loop_var: project
+    label: "{{ project.name }}"
+
+# Проверяет, что стек запущен корректно.
+- name: Verify the running stack
+  ansible.builtin.import_tasks: verify.yml

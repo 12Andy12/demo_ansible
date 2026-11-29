@@ -1,0 +1,82 @@
+---
+# Проверяет, что сети edge, observability и fast-api существуют.
+- name: Networks edge, observability, and fast-api exist
+  ansible.builtin.command: "{{ docker_cli }} network inspect edge observability fast-api"
+  changed_when: false
+
+# Проверяет, что сервисы compose соответствуют контракту.
+- name: Compose services match the contract
+  ansible.builtin.script: check_compose.py
+  environment:
+    COMPOSE_CHECKS: "{{ demo_projects | to_json }}"
+    DOCKER: "{{ docker_cli }}"
+  register: compose_ps
+  changed_when: false
+  retries: 36
+  delay: 5
+  until: compose_ps.rc == 0
+
+# Проверяет, что порты базы данных и приложения не находятся на публичном адресе.
+- name: Database and app ports are not on a public address
+  ansible.builtin.script: check_ports.py
+  changed_when: false
+
+# Проверяет, что сертификаты Caddy не являются самоподписанными.
+- name: Caddy certificates are not self-signed
+  ansible.builtin.script: "check_cert.py {{ project_site }} {{ monitor_site }}"
+  register: certs
+  changed_when: false
+  retries: 18
+  delay: 10
+  until: certs.rc == 0
+
+# Проверяет, что frontend HTML сервер возвращает HTML.
+- name: Frontend HTML is served
+  ansible.builtin.shell: |
+    set -eu
+    body=$(curl -fsS --max-time 30 "https://{{ project_site }}/")
+    if ! printf '%s' "$body" | grep -Eiq '<html|<!doctype'; then
+      echo "https://{{ project_site }}/ did not return HTML"
+      exit 1
+    fi
+  args:
+    executable: /bin/bash
+  register: frontend
+  changed_when: false
+  retries: 18
+  delay: 10
+  until: frontend.rc == 0
+
+# Проверяет, что API route без токена возвращает 401.
+- name: API route without a token returns 401
+  ansible.builtin.shell: |
+    set -eu
+    code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "https://{{ project_site }}/api/v1/user/me")
+    if [ "$code" != "401" ]; then
+      echo "expected 401 from /api/v1/user/me, got ${code}"
+      exit 1
+    fi
+  args:
+    executable: /bin/bash
+  register: api_me
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: api_me.rc == 0
+
+# Проверяет, что Grafana login возвращает 200.
+- name: Grafana login returns 200
+  ansible.builtin.shell: |
+    set -eu
+    code=$(curl -fsS -o /dev/null -w "%{http_code}" --max-time 30 "https://{{ monitor_site }}/login")
+    if [ "$code" != "200" ]; then
+      echo "expected 200 from /login, got ${code}"
+      exit 1
+    fi
+  args:
+    executable: /bin/bash
+  register: grafana_login
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: grafana_login.rc == 0

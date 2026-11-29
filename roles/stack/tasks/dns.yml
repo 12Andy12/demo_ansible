@@ -1,0 +1,9 @@
+---
+# Проверяет, что A-записи проекта и мониторинга указывают на этот хост.
+- name: Check project and monitor A records
+  ansible.builtin.script: >-
+    check_dns.py {{ carly_public_ipv4 }}
+    {{ project_site }} {{ monitor_site }}
+  environment:
+    HOST_V6: "{{ ansible_all_ipv6_addresses | default([]) | join(' ') }}"
+  changed_when: false
