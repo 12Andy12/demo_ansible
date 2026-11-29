@@ -1,6 +1,6 @@
 ---
 # Синхронизирует файлы проекта с VPS.
-- name: Update {{ project.name }}
+- name: Update compose projects
   ansible.builtin.include_tasks: sync_one.yml
   loop: "{{ demo_projects }}"
   loop_control:
@@ -12,7 +12,7 @@
   ansible.builtin.import_tasks: env.yml
 
 # Запускает docker compose из директории проекта.
-- name: Start {{ project.name }}
+- name: Start compose projects
   ansible.builtin.include_tasks: compose_one.yml
   loop: "{{ demo_projects }}"
   loop_control:
