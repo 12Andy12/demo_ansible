@@ -1,6 +1,6 @@
-# Деплой на 195.255.110.62
+# Деплой на 195.225.110.62
 
-Ansible ставит Docker на Ubuntu, обновляет четыре уже существующих compose-проекта через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` по адресу `195.255.110.62`.
+Ansible ставит Docker на Ubuntu, обновляет четыре уже существующих compose-проекта через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` по адресу `195.225.110.62`.
 
 Каталоги на сервере уже должны быть клонами с `origin`:
 
@@ -19,9 +19,9 @@ Ansible ставит Docker на Ubuntu, обновляет четыре уже 
 
 Команды ниже выполняются из корня этого репозитория.
 
-1. С ноутбука должен открываться SSH: `ssh root@195.255.110.62`.
+1. С ноутбука должен открываться SSH: `ssh root@195.225.110.62`.
 
-2. Проверьте DNS. Обе A-записи должны быть `195.255.110.62`. Wildcard-записи нет.
+2. Проверьте DNS. Обе A-записи должны быть `195.225.110.62`. Wildcard-записи нет.
 
    ```bash
    dig +short A project.devlinks.ru monitor.devlinks.ru
@@ -38,6 +38,8 @@ Ansible ставит Docker на Ubuntu, обновляет четыре уже 
    Впишите настоящий `vault_coin_market_cap_api_key`. Остальные значения скрипт уже генерирует: пароли Postgres, Redis, MinIO, `SECRET_KEY` и пароль Grafana. Плейсхолдеры из `.env.example` (`strong_password`, `redis_strong_password`, `minio_strong_password`, `minio_user`, `change_me`) на сервер класть нельзя.
 
    Посмотрите пароль Grafana и сохраните его. После первого старта он записывается в volume, и смена `vault_grafana_admin_password` уже созданный volume не обновляет.
+
+4. Зашифруйте vault до деплоя. После этого плейбуки запускаются с `--ask-vault-pass`.
 
    ```bash
    ansible-vault encrypt group_vars/all/vault.yml

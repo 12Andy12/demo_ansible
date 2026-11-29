@@ -3,7 +3,7 @@
 # down снимает сети edge и observability, пока к ним подключены другие проекты.
 # Volume не трогать (Postgres, Redis, MinIO, сертификаты Caddy, пароль Grafana).
 - name: Stop demo stack
-  hosts: 195.255.110.62
+  hosts: 195.225.110.62
   become: false
   gather_facts: false
   tasks:

@@ -1,9 +1,9 @@
 ---
 # Идемпотентный деплой. Повторный запуск не делает docker compose down и не удаляет volume.
-# Пока A-записи project.devlinks.ru и monitor.devlinks.ru не смотрят на 195.255.110.62, плейбук падает до изменений
+# Пока A-записи project.devlinks.ru и monitor.devlinks.ru не смотрят на 195.225.110.62, плейбук падает до изменений
 # каталогов и compose: иначе Caddy не выпустит сертификат.
 - name: Deploy demo stack
-  hosts: 195.255.110.62
+  hosts: 195.225.110.62
   become: false
   gather_facts: true
   pre_tasks:
