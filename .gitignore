@@ -3,3 +3,5 @@ inventory/group_vars/all/vault.yml
 *.retry
 .ansible/
 .venv/
+__pycache__/
+*.pyc

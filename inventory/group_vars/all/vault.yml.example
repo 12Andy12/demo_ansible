@@ -18,6 +18,9 @@
 #
 # vault_coin_market_cap_api_key не выдумывать. Значение кладёт человек.
 #
+# vault_smtp_user — номер ресурса Selectel (SMTP_USER в demo_mail).
+# vault_smtp_password — пароль этого ящика. Оба не выдумывать.
+#
 # Пароль Grafana записывается в volume при первом старте. Смена
 # vault_grafana_admin_password уже созданный volume не обновляет.
 
@@ -28,3 +31,5 @@ vault_s3_secret_key:
 vault_secret_key:
 vault_grafana_admin_password:
 vault_coin_market_cap_api_key:
+vault_smtp_user:
+vault_smtp_password:

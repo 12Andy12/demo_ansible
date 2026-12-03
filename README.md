@@ -1,6 +1,6 @@
 # Деплой на 195.225.110.62
 
-Ansible ставит Docker на Ubuntu, обновляет четыре уже существующих compose-проекта через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` по адресу `195.225.110.62`.
+Ansible ставит Docker на Ubuntu, обновляет пять уже существующих compose-проектов через `git fetch`, записывает `.env` и запускает их по порядку. Подключение — `root` по адресу `195.225.110.62`.
 
 На сервере Ubuntu 26.04 и Python 3.14. Ansible из apt (2.10) на этом Python падает при сборе фактов. В проекте `ansible-core` 2.21 ставится через uv:
 
@@ -18,9 +18,10 @@ uv run ansible --version
 | `/root/demo_project/demo_infrastructure` | `git@github.com:12Andy12/demo_infrastructure.git` |
 | `/root/demo_project/demo_monitoring` | `git@github.com:12Andy12/demo_monitoring.git` |
 | `/root/demo_project/demo_fast_api` | `git@github.com:12Andy12/demo_fast_api.git` |
+| `/root/demo_project/demo_mail` | `git@github.com:12Andy12/demo_mail.git` |
 | `/root/demo_project/demo_react` | `git@github.com:12Andy12/demo_react.git` |
 
-Порядок запуска: infrastructure, monitoring, API, фронт. Остановка идёт в обратную сторону и только командой `docker compose stop`. `docker compose down` не используется: он пытается удалить сети `edge` и `observability`. Volume не удаляются: там Postgres, Redis, MinIO, сертификаты Caddy и пароль Grafana.
+Порядок запуска: infrastructure, monitoring, API, почтовый воркер, фронт. Воркер подключается к сети `broker`, которую создаёт compose API, поэтому каталог `demo_mail` на сервере уже должен быть клоном до деплоя. Остановка идёт в обратную сторону и только командой `docker compose stop`. `docker compose down` не используется: он снимает сети `edge`, `observability`, `fast-api` и `broker`. Volume не удаляются: там Postgres, Redis, MinIO, сертификаты Caddy и пароль Grafana.
 
 Сайты: <https://project.devlinks.ru> и <https://monitor.devlinks.ru>.
 
@@ -44,7 +45,7 @@ uv run ansible --version
    scripts/init-vault.sh
    ```
 
-   Впишите настоящий `vault_coin_market_cap_api_key`. Остальные значения скрипт уже генерирует: пароли Postgres, Redis, MinIO, `SECRET_KEY` и пароль Grafana. Плейсхолдеры из `.env.example` (`strong_password`, `redis_strong_password`, `minio_strong_password`, `minio_user`, `change_me`) на сервер класть нельзя.
+   Впишите настоящие `vault_coin_market_cap_api_key`, `vault_smtp_user` и `vault_smtp_password`. Логин SMTP — номер ресурса Selectel, пароль — от этого ящика (`SMTP_USER` и `SMTP_PASSWORD` в `.env` воркера). Остальные значения скрипт уже генерирует: пароли Postgres, Redis, MinIO, `SECRET_KEY` и пароль Grafana. Плейсхолдеры из `.env.example` (`strong_password`, `redis_strong_password`, `minio_strong_password`, `minio_user`, `change_me`) на сервер класть нельзя.
 
    Посмотрите пароль Grafana и сохраните его. После первого старта он записывается в volume, и смена `vault_grafana_admin_password` уже созданный volume не обновляет.
 
@@ -66,7 +67,7 @@ uv run ansible-playbook playbooks/deploy.yml --ask-vault-pass
 uv run ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<sha|ветка|тег>
 ```
 
-На сервере снаружи остаются порты 22, 80 и 443. После запуска плейбук проверяет сети, состояние контейнеров, что Postgres, Redis, API и MinIO не слушают публичный адрес, HTTPS обоих сайтов и что сертификат не самоподписанный. `https://project.devlinks.ru/api/v1/user/me` без токена должен ответить 401.
+На сервере снаружи остаются порты 22, 80 и 443. После запуска плейбук проверяет сети, состояние контейнеров, что Postgres, Redis, RabbitMQ, API и MinIO не слушают публичный адрес, HTTPS обоих сайтов и что сертификат не самоподписанный. `https://project.devlinks.ru/api/v1/user/me` без токена должен ответить 401. Воркер писем наружу порты не публикует: живость — `127.0.0.1:8080/health` внутри контейнера.
 
 ## Остановка
 
@@ -74,4 +75,4 @@ uv run ansible-playbook playbooks/deploy.yml --ask-vault-pass -e demo_revision=<
 uv run ansible-playbook playbooks/stop.yml --ask-vault-pass
 ```
 
-Останавливаются `demo_react`, `demo_fast_api`, `demo_monitoring`, `demo_infrastructure`. Сети и volume остаются.
+Останавливаются `demo_react`, `demo_mail`, `demo_fast_api`, `demo_monitoring`, `demo_infrastructure`. Сети и volume остаются.

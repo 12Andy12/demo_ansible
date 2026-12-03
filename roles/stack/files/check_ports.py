@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Fail if Postgres, Redis, the API, or MinIO listen outside loopback."""
+"""Fail if Postgres, Redis, RabbitMQ, the API, or MinIO listen outside loopback."""
 
 import ipaddress
 import socket
 import sys
 
-FORBIDDEN = {5432, 6379, 8000, 9000}
+FORBIDDEN = {5432, 5672, 6379, 8000, 9000, 15672}
 
 
 def decode_ip(hexip, ipv6):

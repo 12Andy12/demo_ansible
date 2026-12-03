@@ -18,6 +18,12 @@ demo_revision: ""
 # должны указывать сюда. Wildcard *.devlinks.ru нет.
 public_ipv4: "195.225.110.62"
 
+# SMTP Selectel для demo_mail. Логин и пароль — vault_smtp_user и vault_smtp_password.
+# From — ящик на подключённом домене, не номер ресурса.
+smtp_host: smtp.mail.selcloud.ru
+smtp_port: 1126
+smtp_from: noreply@devlinks.ru
+
 docker_cli: /usr/bin/docker
 
 # Имя каталога на сервере — имя compose-проекта. COMPOSE_PROJECT_NAME не задавать.
@@ -56,6 +62,9 @@ demo_projects:
       - service: redis
         state: running
         health: healthy
+      - service: rabbitmq
+        state: running
+        health: healthy
       - service: minio
         state: running
         health: healthy
@@ -71,6 +80,15 @@ demo_projects:
         state: running
       - service: alloy
         state: running
+  # Брокер создаёт demo_fast_api. Этот проект только подключается к сети broker.
+  - name: demo_mail
+    dest: /root/demo_project/demo_mail
+    build: true
+    env_template: mail.env.j2
+    services:
+      - service: mail
+        state: running
+        health: healthy
   - name: demo_react
     dest: /root/demo_project/demo_react
     build: true

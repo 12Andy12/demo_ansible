@@ -1,7 +1,7 @@
 ---
-# Проверяет, что сети edge, observability и fast-api существуют.
-- name: Networks edge, observability, and fast-api exist
-  ansible.builtin.command: "{{ docker_cli }} network inspect edge observability fast-api"
+# Проверяет, что сети edge, observability, fast-api и broker существуют.
+- name: Networks edge, observability, fast-api, and broker exist
+  ansible.builtin.command: "{{ docker_cli }} network inspect edge observability fast-api broker"
   changed_when: false
 
 # Проверяет, что сервисы compose соответствуют контракту.
@@ -16,8 +16,8 @@
   delay: 5
   until: compose_ps.rc == 0
 
-# Проверяет, что порты базы данных и приложения не находятся на публичном адресе.
-- name: Database and app ports are not on a public address
+# Проверяет, что порты базы, брокера и приложения не находятся на публичном адресе.
+- name: Database, broker, and app ports are not on a public address
   ansible.builtin.script: check_ports.py
   changed_when: false
 
