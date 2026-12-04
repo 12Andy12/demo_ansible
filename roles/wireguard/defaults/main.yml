@@ -1,0 +1,9 @@
+---
+# Хаб туннеля. Не шлюз в интернет: адрес только 10.10.0.1/24, порт только 51820.
+wireguard_interface: wg0
+wireguard_address: 10.10.0.1/24
+wireguard_port: 51820
+wireguard_config_dir: /etc/wireguard
+wireguard_private_key_path: /etc/wireguard/privatekey
+wireguard_public_key_path: /etc/wireguard/publickey
+wireguard_config_path: /etc/wireguard/wg0.conf

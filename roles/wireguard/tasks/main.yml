@@ -1,0 +1,317 @@
+---
+# Сервер — единственный peer с белым IP. Домашние ПК за NAT сами открывают туннель.
+# ip_forward, MASQUERADE и AllowedIPs 0.0.0.0/0 не настраиваются: Docker уже включает
+# форвардинг для своих сетей, этот плейбук не делает сервер шлюзом в интернет.
+
+- name: Require Ubuntu
+  ansible.builtin.fail:
+    msg: "This playbook configures WireGuard on Ubuntu. This host is {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}."
+  when: ansible_facts['distribution'] != "Ubuntu"
+
+- name: Tunnel stays a private hub on UDP 51820
+  ansible.builtin.assert:
+    that:
+      - wireguard_interface == "wg0"
+      - wireguard_address == "10.10.0.1/24"
+      - wireguard_port | int == 51820
+    fail_msg: "WireGuard on this host is 10.10.0.1/24 and UDP 51820. It is not an internet gateway."
+
+- name: Home peer slots are defined in inventory
+  ansible.builtin.assert:
+    that:
+      - wireguard_peers is sequence
+      - wireguard_peers is not string
+      - wireguard_peers is not mapping
+      - wireguard_peers | selectattr("address", "equalto", "10.10.0.2/32") | list | length == 1
+      - wireguard_peers | selectattr("address", "equalto", "10.10.0.3/32") | list | length == 1
+      - wireguard_peers | map(attribute="address") | list | unique | length == (wireguard_peers | length)
+    fail_msg: "inventory/group_vars/all/wireguard.yml must reserve 10.10.0.2/32 and 10.10.0.3/32."
+
+- name: Home peer keys are public keys or still empty
+  ansible.builtin.assert:
+    that:
+      - (item.public_key | trim) | length == 0 or (item.public_key | trim) is match('^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$')
+      - item.address is match('^10\.10\.0\.([2-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-4])/32$')
+      - item.name | length > 0
+    fail_msg: "Peer {{ item.name | default('?') }} needs a /32 in 10.10.0.2-10.10.0.254 and a WireGuard public key, or an empty key."
+  loop: "{{ wireguard_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Configured peer public keys are unique
+  vars:
+    configured_peer_keys: "{{ wireguard_peers | map(attribute='public_key') | map('trim') | reject('equalto', '') | list }}"
+  ansible.builtin.assert:
+    that: configured_peer_keys | unique | length == configured_peer_keys | length
+    fail_msg: "Two home peers use the same public key."
+
+- name: Install WireGuard
+  ansible.builtin.apt:
+    name:
+      - wireguard
+      - iproute2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Read ufw status
+  ansible.builtin.command: ufw status verbose
+  register: ufw_status
+  changed_when: false
+
+# Не включаем ufw отсюда: пустой фаервол мог бы закрыть SSH. Его уже включает деплой сайта.
+- name: Firewall is already active
+  ansible.builtin.fail:
+    msg: "ufw is not active. Run the site deploy first. This playbook will not enable a new firewall."
+  when: "'Status: active' not in ufw_status.stdout"
+
+# ufw allow применяет правило сразу и не делает reload, поэтому Docker не перезапускается.
+- name: Open UDP 51820
+  ansible.builtin.command: ufw allow 51820/udp
+  register: ufw_wireguard
+  changed_when: "'Rule added' in ufw_wireguard.stdout or 'Rules updated' in ufw_wireguard.stdout"
+
+- name: WireGuard configuration directory
+  ansible.builtin.file:
+    path: "{{ wireguard_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Check whether the server private key already exists
+  ansible.builtin.stat:
+    path: "{{ wireguard_private_key_path }}"
+  register: wg_private_stat
+
+- name: Note whether the vault already has the server private key
+  ansible.builtin.set_fact:
+    wg_vault_key_present: "{{ (vault_wireguard_server_private_key | default('', true) | trim | length) > 0 }}"
+  no_log: true
+  changed_when: false
+
+- name: Vault copy of the server private key has the right shape
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import os, re, sys
+        key = os.environ.get("WG_KEY", "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=", key):
+            sys.exit("vault_wireguard_server_private_key is not a WireGuard key")
+  environment:
+    WG_KEY: "{{ vault_wireguard_server_private_key | default('', true) | trim }}"
+  delegate_to: localhost
+  become: false
+  when: wg_vault_key_present | bool
+  changed_when: false
+  no_log: true
+
+# Пустой файл — не ключ. Непустой файл не удаляем и не перезаписываем.
+- name: Remove an empty server private key
+  ansible.builtin.file:
+    path: "{{ wireguard_private_key_path }}"
+    state: absent
+  when:
+    - wg_private_stat.stat.exists | bool
+    - (wg_private_stat.stat.size | default(0) | int) == 0
+
+- name: Restore the server private key from the vault when the host has none
+  ansible.builtin.copy:
+    dest: "{{ wireguard_private_key_path }}"
+    content: "{{ vault_wireguard_server_private_key | default('', true) | trim }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - wg_vault_key_present | bool
+    - not (wg_private_stat.stat.exists | bool) or (wg_private_stat.stat.size | default(0) | int) == 0
+  no_log: true
+
+# creates не даёт второй запуск перезаписать уже созданный ключ.
+- name: Generate the server private key on the server
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    wg genkey > "{{ wireguard_private_key_path }}"
+  args:
+    executable: /bin/bash
+    creates: "{{ wireguard_private_key_path }}"
+
+- name: Server private key is readable only by root
+  ansible.builtin.file:
+    path: "{{ wireguard_private_key_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Read the server private key
+  ansible.builtin.slurp:
+    src: "{{ wireguard_private_key_path }}"
+  register: wg_private_slurp
+  no_log: true
+
+- name: Remember the server private key
+  ansible.builtin.set_fact:
+    wg_server_private_key: "{{ wg_private_slurp.content | b64decode | trim }}"
+  no_log: true
+  changed_when: false
+
+- name: Store the server private key with ansible-vault
+  store_server_key:
+    dest: "{{ playbook_dir }}/../inventory/group_vars/all/wireguard_server_key.yml"
+    private_key: "{{ wg_server_private_key }}"
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Derive the server public key
+  ansible.builtin.command: wg pubkey
+  args:
+    stdin: "{{ wg_server_private_key }}"
+  register: wg_pub
+  changed_when: false
+  no_log: true
+
+- name: Remember the server public key
+  ansible.builtin.set_fact:
+    wg_server_public_key: "{{ wg_pub.stdout | trim }}"
+  changed_when: false
+
+- name: Write the server public key
+  ansible.builtin.copy:
+    dest: "{{ wireguard_public_key_path }}"
+    content: "{{ wg_server_public_key }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+# no_log: diff шаблона содержит приватный ключ.
+- name: Render wg0.conf
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: "{{ wireguard_config_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  register: wg_conf
+  no_log: true
+
+- name: Server config is not a gateway and has no client keepalive
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        from pathlib import Path
+        text = Path("{{ wireguard_config_path }}").read_text(encoding="utf-8")
+        banned = (
+            "PersistentKeepalive",
+            "0.0.0.0/0",
+            "::/0",
+            "Endpoint",
+            "PostUp",
+            "PostDown",
+            "MASQUERADE",
+            "iptables",
+        )
+        found = [word for word in banned if word in text]
+        if found:
+            raise SystemExit("forbidden in wg0.conf: " + ", ".join(found))
+        if "Address = 10.10.0.1/24" not in text or "ListenPort = 51820" not in text:
+            raise SystemExit("wg0.conf is missing the hub address or listen port")
+  changed_when: false
+
+- name: Enable WireGuard on boot
+  ansible.builtin.systemd:
+    name: wg-quick@wg0
+    enabled: true
+
+- name: Check whether wg0 exists
+  ansible.builtin.command: ip link show wg0
+  register: wg_link
+  changed_when: false
+  failed_when: false
+
+# Первый подъём делает wg-quick: адрес и ListenPort. Рестарт живого интерфейса не вызываем.
+- name: Bring wg0 up
+  ansible.builtin.systemd:
+    name: wg-quick@wg0
+    state: started
+  when: wg_link.rc != 0
+
+- name: Bring an existing wg0 interface up
+  ansible.builtin.command: ip link set wg0 up
+  when: wg_link.rc == 0 and ',UP' not in wg_link.stdout and '<UP' not in wg_link.stdout
+
+- name: Read the live listen port
+  ansible.builtin.command: wg show wg0 listen-port
+  register: wg_live_port
+  changed_when: false
+  failed_when: false
+  when: wg_link.rc == 0
+
+- name: Read the live tunnel address
+  ansible.builtin.command: ip -4 addr show dev wg0
+  register: wg_live_addr
+  changed_when: false
+  failed_when: false
+  when: wg_link.rc == 0
+
+- name: Put 10.10.0.1/24 on wg0 without restarting it
+  ansible.builtin.command: ip addr replace 10.10.0.1/24 dev wg0
+  when: wg_link.rc == 0 and '10.10.0.1/24' not in (wg_live_addr.stdout | default(''))
+
+# syncconf меняет peer и порт, не опуская интерфейс. Пока файл не менялся, задачу не запускаем.
+- name: Sync WireGuard without restarting wg0
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    tmp=$(mktemp "{{ wireguard_config_dir }}/wg0.strip.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    wg-quick strip "{{ wireguard_config_path }}" > "$tmp"
+    wg syncconf wg0 "$tmp"
+  args:
+    executable: /bin/bash
+  when: >-
+    wg_link.rc == 0 and
+    (wg_conf.changed or ((wg_live_port.stdout | default('') | trim) != '51820'))
+  changed_when: true
+
+- name: wg0 is up and listens on UDP 51820
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ip link show wg0 >/dev/null
+    port=$(wg show wg0 listen-port)
+    if [ "$port" != "51820" ]; then
+      echo "listen-port is ${port}"
+      exit 1
+    fi
+    if ! ip -4 addr show dev wg0 | grep -q '10.10.0.1/24'; then
+      echo "wg0 does not have 10.10.0.1/24"
+      exit 1
+    fi
+    if ! ss -H -uln 'sport = :51820' | grep -q .; then
+      echo "nothing is listening on UDP 51820"
+      exit 1
+    fi
+    allowed=$(wg show wg0 allowed-ips || true)
+    case "$allowed" in
+      *0.0.0.0/0*|*::/0*)
+        echo "peer AllowedIPs contain a default route"
+        exit 1
+        ;;
+    esac
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Server public key for the Windows clients
+  ansible.builtin.debug:
+    msg: "WireGuard server public key: {{ wg_server_public_key }}"

@@ -5,8 +5,9 @@
     name: ufw
     state: present
 
-# Разрешает только SSH, HTTP и HTTPS через ufw.
-- name: Allow only SSH, HTTP, and HTTPS through ufw
+# Оставляет SSH, HTTP и HTTPS. Правило WireGuard 51820/udp не требует и не удаляет:
+# его добавляет плейбук WireGuard. 8010/tcp сюда не входит.
+- name: Allow SSH, HTTP, HTTPS, and keep WireGuard UDP 51820
   ansible.builtin.script: ufw_lockdown.py
   register: ufw_apply
   changed_when: "'STATUS=updated' in ufw_apply.stdout"

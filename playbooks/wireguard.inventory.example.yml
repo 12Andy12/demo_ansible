@@ -1,0 +1,27 @@
+---
+# Пример. Рабочие публичные ключи копируются в inventory/group_vars/all/wireguard.yml.
+# Приватный ключ сервера и приватные ключи Windows в инвентарь не класть.
+#
+# В приложение WireGuard на первом домашнем ПК вставить:
+#
+# [Interface]
+# Address = 10.10.0.2/32
+# PrivateKey = <ключ этого ПК, на сервере его нет>
+#
+# [Peer]
+# PublicKey = <публичный ключ сервера>
+# Endpoint = <публичный IP сервера>:51820
+# AllowedIPs = 10.10.0.0/24
+# PersistentKeepalive = 25
+#
+# PersistentKeepalive нужен на Windows, потому что ПК за NAT. В конфиге сервера этой строки нет.
+# Второй ПК — тот же блок с Address = 10.10.0.3/32 и своим PrivateKey.
+# У домашних peer на сервере нет Endpoint: соединение начинают они.
+
+wireguard_peers:
+  - name: home-1
+    address: 10.10.0.2/32
+    public_key: ""
+  - name: home-2
+    address: 10.10.0.3/32
+    public_key: ""

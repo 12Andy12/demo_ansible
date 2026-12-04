@@ -1,11 +1,23 @@
 #!/usr/bin/env python3
-"""Allow only 22, 80, and 443/tcp. Leave Docker's FORWARD policy accepting."""
+"""Allow 22, 80, and 443/tcp. Keep WireGuard 51820/udp if present, but do not require it.
+
+The WireGuard playbook opens 51820/udp. This script must not delete that rule on the
+next site deploy, and it must not open 8010/tcp. Leave Docker's FORWARD policy accepting.
+"""
 
 import re
 import subprocess
 import sys
 
-ALLOWED_PORTS = ("22", "80", "443")
+# 51820/udp is allowed so a later site deploy does not remove it and restart Docker.
+# It is not required: the site can be compliant before WireGuard is installed.
+ALLOWED_RULES = (
+    ("22", "tcp"),
+    ("80", "tcp"),
+    ("443", "tcp"),
+    ("51820", "udp"),
+)
+REQUIRED_PORTS = ("22", "80", "443")
 POLICY_OK = {
     'DEFAULT_FORWARD_POLICY="ACCEPT"',
     "DEFAULT_FORWARD_POLICY='ACCEPT'",
@@ -27,6 +39,16 @@ def read(args):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
 
 
+def allowed_port(text):
+    """
+        Возвращает порт, если правило входит в разрешённый список.
+    """
+    for port, proto in ALLOWED_RULES:
+        if re.search(r"\b{0}/{1}\b".format(port, proto), text):
+            return port
+    return None
+
+
 def is_compliant(status_text, forward_policy):
     """
         Проверяет, соответствует ли фаервол правилам.
@@ -45,11 +67,11 @@ def is_compliant(status_text, forward_policy):
             return False
         if "ALLOW" not in line:
             continue
-        match = re.search(r"\b(22|80|443)/tcp\b", line)
-        if not match:
+        port = allowed_port(line)
+        if port is None:
             return False
-        found.add(match.group(1))
-    return set(ALLOWED_PORTS) <= found
+        found.add(port)
+    return set(REQUIRED_PORTS) <= found
 
 
 def set_forward_policy():
@@ -87,7 +109,10 @@ def delete_extra_allows():
         number, rest = int(match.group(1)), match.group(2)
         if "ALLOW" not in rest and "LIMIT" not in rest:
             continue
-        if re.search(r"\b(22|80|443)/tcp\b", rest) and "ALLOW" in rest:
+        if "LIMIT" in rest:
+            delete_nums.append(number)
+            continue
+        if allowed_port(rest):
             continue
         delete_nums.append(number)
     for number in reversed(delete_nums):

@@ -1,0 +1,14 @@
+---
+# Публичные ключи домашних peer. Пустая строка — слот ещё не занят, в wg0.conf его нет.
+# Приватные ключи Windows сюда не писать. Блок для приложения WireGuard:
+# playbooks/wireguard.inventory.example.yml
+# Приватный ключ сервера здесь не хранится: плейбук создаёт его на сервере
+# и шифрует ansible-vault в wireguard_server_key.yml (файл в .gitignore).
+
+wireguard_peers:
+  - name: home-1
+    address: 10.10.0.2/32
+    public_key: ""
+  - name: home-2
+    address: 10.10.0.3/32
+    public_key: ""

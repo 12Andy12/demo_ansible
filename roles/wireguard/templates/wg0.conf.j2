@@ -1,0 +1,13 @@
+# Managed by Ansible. Hub 10.10.0.1/24, UDP 51820. Not an internet gateway.
+[Interface]
+Address = {{ wireguard_address }}
+ListenPort = {{ wireguard_port }}
+PrivateKey = {{ wg_server_private_key }}
+SaveConfig = false
+{% for peer in wireguard_peers if (peer.public_key | trim) | length > 0 %}
+
+[Peer]
+# {{ peer.name }}
+PublicKey = {{ peer.public_key | trim }}
+AllowedIPs = {{ peer.address }}
+{% endfor %}

@@ -1,4 +1,5 @@
 inventory/group_vars/all/vault.yml
+inventory/group_vars/all/wireguard_server_key.yml
 .vault_pass
 *.retry
 .ansible/

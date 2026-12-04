@@ -23,6 +23,10 @@
 #
 # Пароль Grafana записывается в volume при первом старте. Смена
 # vault_grafana_admin_password уже созданный volume не обновляет.
+#
+# Приватный ключ WireGuard сервера сюда не писать. Его создаёт
+# playbooks/wireguard.yml на сервере и кладёт в
+# group_vars/all/wireguard_server_key.yml (ansible-vault, в .gitignore).
 
 vault_postgres_password:
 vault_redis_password:
