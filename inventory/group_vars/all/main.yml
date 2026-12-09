@@ -27,9 +27,10 @@ smtp_from: noreply@devlinks.ru
 docker_cli: /usr/bin/docker
 
 # Имя каталога на сервере — имя compose-проекта. COMPOSE_PROJECT_NAME не задавать.
-# Код обновляется git fetch в уже существующем каталоге, у которого есть origin.
+# Если dest ещё нет, плейбук клонирует repo. Дальше код обновляется git fetch.
 demo_projects:
   - name: demo_infrastructure
+    repo: git@github.com:12Andy12/demo_infrastructure.git
     dest: /root/demo_project/demo_infrastructure
     build: false
     env_template: infrastructure.env.j2
@@ -41,6 +42,7 @@ demo_projects:
         image_contains: caddy
         match: service_or_image
   - name: demo_monitoring
+    repo: git@github.com:12Andy12/demo_monitoring.git
     dest: /root/demo_project/demo_monitoring
     build: false
     env_template: monitoring.env.j2
@@ -52,6 +54,7 @@ demo_projects:
       - service: grafana
         state: running
   - name: demo_fast_api
+    repo: git@github.com:12Andy12/demo_fast_api.git
     dest: /root/demo_project/demo_fast_api
     build: true
     env_template: fast_api.env.j2
@@ -82,6 +85,7 @@ demo_projects:
         state: running
   # Брокер создаёт demo_fast_api. Этот проект только подключается к сети broker.
   - name: demo_mail
+    repo: git@github.com:12Andy12/demo_mail.git
     dest: /root/demo_project/demo_mail
     build: true
     env_template: mail.env.j2
@@ -90,6 +94,7 @@ demo_projects:
         state: running
         health: healthy
   - name: demo_react
+    repo: git@github.com:12Andy12/demo_react.git
     dest: /root/demo_project/demo_react
     build: true
     services:

@@ -8,7 +8,7 @@
 wireguard_peers:
   - name: home-1
     address: 10.10.0.2/32
-    public_key: ""
+    public_key: "hAn+XdYMXhkFlq8UdD8FL/LG5IFpFihDtYJCm8aEmVg="
   - name: home-2
     address: 10.10.0.3/32
     public_key: ""

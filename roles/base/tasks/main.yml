@@ -13,6 +13,7 @@
       - curl
       - python3
       - bash
+      - git
     state: present
     update_cache: true
 
