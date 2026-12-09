@@ -1,16 +1,58 @@
 ---
-# Проверяет, что директория проекта уже существует.
-- name: "{{ project.dest }} already exists"
+# Клонирует проект, если в dest ещё нет git-клона. Непустой каталог без .git не затирает.
+- name: Stat {{ project.dest }}
   ansible.builtin.stat:
     path: "{{ project.dest }}"
   register: dest_stat
 
-# Проверяет, что директория проекта уже существует и не является новой.
-- name: Do not create {{ project.dest }}
+- name: "{{ project.dest }} is not a file"
   ansible.builtin.assert:
     that:
-      - dest_stat.stat.isdir | default(false)
-    fail_msg: "{{ project.dest }} is not an existing directory. This playbook does not create project directories."
+      - not (dest_stat.stat.exists and not (dest_stat.stat.isdir | default(false)))
+    fail_msg: "{{ project.dest }} exists and is not a directory."
+
+- name: Git metadata of {{ project.dest }}
+  ansible.builtin.stat:
+    path: "{{ project.dest }}/.git"
+  register: git_meta
+
+- name: Clone {{ project.name }} when it is not a checkout
+  when: not (git_meta.stat.exists | default(false))
+  block:
+    - name: Contents of {{ project.dest }}
+      ansible.builtin.find:
+        paths: "{{ project.dest }}"
+        hidden: true
+        file_type: any
+      register: dest_entries
+      when: dest_stat.stat.isdir | default(false)
+
+    - name: "{{ project.dest }} is absent or empty"
+      ansible.builtin.assert:
+        that:
+          - dest_entries.matched | default(0) == 0
+        fail_msg: >-
+          {{ project.dest }} exists and is not a git clone.
+          This playbook clones only into a missing or empty directory.
+
+    - name: Parent directory of {{ project.dest }}
+      ansible.builtin.file:
+        path: "{{ project.dest | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Clone {{ project.repo }} into {{ project.dest }}
+      ansible.builtin.command:
+        argv:
+          - git
+          - clone
+          - --origin
+          - origin
+          - "{{ project.repo }}"
+          - "{{ project.dest }}"
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: ssh -o StrictHostKeyChecking=accept-new
 
 # Проверяет, что git origin проекта существует.
 - name: Git origin of {{ project.name }}
@@ -21,15 +63,11 @@
   changed_when: false
   failed_when: false
 
-# Проверяет, что директория проекта уже является clone с origin.
-- name: "{{ project.dest }} must already be a clone with origin"
-  ansible.builtin.assert:
-    that:
-      - project_origin.rc == 0
-      - project_origin.stdout | default('') | length > 0
-    fail_msg: >-
-      {{ project.dest }} has no git origin.
-      The code is updated with git fetch and checkout in the existing directory.
+- name: Add origin {{ project.repo }} to {{ project.name }}
+  ansible.builtin.command: git -c safe.directory={{ project.dest }} remote add origin {{ project.repo }}
+  args:
+    chdir: "{{ project.dest }}"
+  when: project_origin.rc != 0
 
 # Синхронизирует код проекта с VPS.
 - name: Fetch and checkout {{ project.name }}
